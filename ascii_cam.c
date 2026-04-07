@@ -17,8 +17,8 @@
 
 bool running = true;
 
-const int img_width = 640;
-const int img_height = 480;
+const int img_width = 920;
+const int img_height = 720;
 
 // if font size is too large, rendered glyphs can be
 // larger than block size
@@ -28,7 +28,7 @@ const float font_size = 12.0f;
 const int block_w = 6;
 const int block_h = 12; // account for tall text
 
-const char *ramp = " .:-=+*#%@"; // 10 characters from light to dark
+const char *ramp = " .:-=+*10#";
 const int num_chars = 10;
 
 unsigned char font_bitmap[512 * 512]; // a big sheet of all characters
@@ -66,26 +66,12 @@ void draw_char(unsigned char *video_buf, int buf_w, int buf_h, char c, int x, in
             if (out_x >= 0 && out_x < buf_w && out_y >= 0 && out_y < buf_h) {
                 // MULTIPLY BY 3 FOR RGB
                 int pos = (out_y * buf_w + out_x) * 3;
-                video_buf[pos] = pixel;
+                video_buf[pos] = 0;
                 video_buf[pos+1] = pixel;
-                video_buf[pos+2] = pixel;
+                video_buf[pos+2] = 0;
             }
         }
     }
-}
-
-static void flip_uints(unsigned char *a, unsigned char *b)
-{
-    *a ^= *b;
-    *b ^= *a;
-    *a ^= *b;
-}
-
-static unsigned char clamp(unsigned char val, unsigned char min, unsigned char max)
-{
-    if (val < min) val = min;
-    if (val > max) val = max;
-    return val;
 }
 
 void setup_v4l2_fmt(int width, int height, struct v4l2_format *fmt)
@@ -146,7 +132,7 @@ char brightness_to_ascii(int brightness)
 int main()
 {
     // ---- setup camera
-    int cam_fd = open("/dev/video0", O_RDWR);
+    int cam_fd = open("/dev/video1", O_RDWR);
 
     init_font("./CourierPrime-Regular.ttf", font_size);
 
@@ -246,7 +232,6 @@ int main()
         unsigned char *pixel = (unsigned char*) frame_data;
 
         memset(video_buffer, 0, video_buffer_size);
-        memset(ascii_frame, 0, ascii_frame_size);
 
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
