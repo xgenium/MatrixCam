@@ -20,7 +20,7 @@ bool running = true;
 const int img_width = 640;
 const int img_height = 480;
 
-// if float size is too large, rendered glyphs can be
+// if font size is too large, rendered glyphs can be
 // larger than block size
 const float font_size = 12.0f;
 
@@ -30,9 +30,6 @@ const int block_h = 12; // account for tall text
 
 const char *ramp = " .:-=+*#%@"; // 10 characters from light to dark
 const int num_chars = 10;
-
-const int ascii_rows = img_width / block_w;
-const int ascii_cols = img_height / block_h;
 
 unsigned char font_bitmap[512 * 512]; // a big sheet of all characters
 stbtt_bakedchar baked_chars[96]; // metadata for ASCII 32...126
