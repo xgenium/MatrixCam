@@ -1,4 +1,3 @@
-#include <SDL3/SDL_pixels.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,7 +7,7 @@
 #include <sys/mman.h>
 #include <linux/videodev2.h>
 #include <stdbool.h>
-#include <SDL3/SDL.h>
+#include <unistd.h>
 
 #include "matrix_cam.h"
 
@@ -33,6 +32,16 @@ const int num_chars = 10;
 
 unsigned char font_bitmap[512 * 512]; // a big sheet of all characters
 stbtt_bakedchar baked_chars[96]; // metadata for ASCII 32...126
+
+void cleanup(void *ascii_frame, void *frame_buff, void *mmaped_buffers, int reqbuf_count)
+{
+    struct buffer *buffers = (struct buffer*) mmaped_buffers;
+    free(frame_buff);
+    free(ascii_frame);
+    for (int i = 0; i < reqbuf_count; i++) {
+        munmap(buffers[i].start, buffers[i].length);
+    }
+}
 
 void init_font(const char *font_path, float font_size)
 {
@@ -74,12 +83,13 @@ void draw_char(unsigned char *video_buf, int buf_w, int buf_h, char c, int x, in
     }
 }
 
-void setup_v4l2_fmt(int width, int height, struct v4l2_format *fmt)
+void setup_v4l2_fmt(int width, int height, struct v4l2_format *fmt,
+        enum v4l2_buf_type buf_type, unsigned long img_format)
 {
     fmt->fmt.pix.width = width;
     fmt->fmt.pix.height = height;
-    fmt->fmt.pix.pixelformat = V4L2_PIX_FMT_YUYV;
-    fmt->type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    fmt->fmt.pix.pixelformat = img_format;
+    fmt->type = buf_type;
 }
 
 void setup_v4l2_reqbuf(int count, struct v4l2_requestbuffers *reqbuf)
@@ -133,15 +143,26 @@ int main()
 {
     // ---- setup camera
     int cam_fd = open("/dev/video1", O_RDWR);
+    int output_cam_fd = open("/dev/video10", O_WRONLY);
 
     init_font("./CourierPrime-Regular.ttf", font_size);
 
     // ---- setup v4l2 format
-    struct v4l2_format fmt = {0};
-    setup_v4l2_fmt(img_width, img_height, &fmt);
+    struct v4l2_format fmt_input = {0};
+    setup_v4l2_fmt(img_width, img_height, &fmt_input, V4L2_BUF_TYPE_VIDEO_CAPTURE,
+            V4L2_PIX_FMT_YUYV);
 
-    if (-1 == ioctl(cam_fd, VIDIOC_S_FMT, &fmt)) {
-        perror("VIDIOC_S_FMT");
+    struct v4l2_format fmt_output = {0};
+    setup_v4l2_fmt(img_width, img_height, &fmt_output, V4L2_BUF_TYPE_VIDEO_OUTPUT,
+            V4L2_PIX_FMT_RGB24);
+
+    if (-1 == ioctl(cam_fd, VIDIOC_S_FMT, &fmt_input)) {
+        perror("VIDIOC_S_FMT input_cam");
+        exit(EXIT_FAILURE);
+    }
+
+    if (-1 == ioctl(output_cam_fd, VIDIOC_S_FMT, &fmt_output)) {
+        perror("VIDIOC_S_FMT output_cam");
         exit(EXIT_FAILURE);
     }
 
@@ -188,28 +209,6 @@ int main()
     unsigned char *ascii_frame = (unsigned char*)malloc(ascii_frame_size);
     assert(ascii_frame != NULL);
 
-    // ---- init SDL window
-    SDL_Window *window, *orig_window; // remove second window later
-    SDL_Renderer *renderer, *orig_renderer;
-    SDL_Texture *screenTexture, *orig_texture;
-
-    SDL_Init(SDL_INIT_VIDEO);
-
-    if (!SDL_CreateWindowAndRenderer("webcam view", img_width, img_height, SDL_WINDOW_RESIZABLE, &window, &renderer)) {
-        SDL_LogError(SDL_LOG_CATEGORY_ERROR, "failed to create window: %s\n", SDL_GetError());
-        return EXIT_FAILURE;
-    }
-
-    if (!SDL_CreateWindowAndRenderer("webcam view", img_width, img_height, SDL_WINDOW_RESIZABLE, &orig_window, &orig_renderer)) {
-        SDL_LogError(SDL_LOG_CATEGORY_ERROR, "failed to create window: %s\n", SDL_GetError());
-        return EXIT_FAILURE;
-    }
-
-    screenTexture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24,
-                                SDL_TEXTUREACCESS_STREAMING, img_width, img_height);
-    orig_texture = SDL_CreateTexture(orig_renderer, SDL_PIXELFORMAT_YUY2,
-                                SDL_TEXTUREACCESS_STREAMING, img_width, img_height);
-
     // ---- main loop
     while (running) {
         struct v4l2_buffer buf = {0};
@@ -219,13 +218,6 @@ int main()
         if (ioctl(cam_fd, VIDIOC_DQBUF, &buf) == -1) {
             perror("VIDIOC_DQBUF");
             exit(EXIT_FAILURE);
-        }
-
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT) {
-                running = false;
-            }
         }
 
         void *frame_data = buffers[buf.index].start;
@@ -244,7 +236,7 @@ int main()
                         int px_y = r * block_h + yy;
                         // formula to find Y byte in YUYV:
                         // (y + yy) * pitch + (x + xx) * 2
-                        sum += pixel[px_y * fmt.fmt.pix.bytesperline + px_x * 2];
+                        sum += pixel[px_y * fmt_input.fmt.pix.bytesperline + px_x * 2];
                     }
                 }
 
@@ -261,25 +253,16 @@ int main()
             }
         }
 
-        SDL_UpdateTexture(screenTexture, NULL, video_buffer, img_width * 3);
-        SDL_RenderTexture(renderer, screenTexture, NULL, NULL);
-        SDL_RenderPresent(renderer);
-
-        SDL_UpdateTexture(orig_texture, NULL, frame_data, fmt.fmt.pix.bytesperline);
-        SDL_RenderTexture(orig_renderer, orig_texture, NULL, NULL);
-        SDL_RenderPresent(orig_renderer);
-
+        if (write(output_cam_fd, video_buffer, video_buffer_size) == -1) {
+            perror("write failed");
+        }
         if (ioctl(cam_fd, VIDIOC_QBUF, &buf) == -1) {
             perror("VIDIOC_QBUF");
             exit(EXIT_FAILURE);
         }
     }
 
-    free(video_buffer);
-    free(ascii_frame);
-
-    SDL_DestroyWindow(window);
-    SDL_Quit();
+    cleanup(ascii_frame, video_buffer, buffers, reqbuf.count);
 
     return 0;
 }
