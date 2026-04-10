@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <SDL3/SDL.h>
 
-#include "ascii_cam.h"
+#include "matrix_cam.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
