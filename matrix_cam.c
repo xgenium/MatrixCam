@@ -21,11 +21,11 @@ const int img_height = 720;
 
 // if font size is too large, rendered glyphs can be
 // larger than block size
-const float font_size = 12.0f;
+const float font_size = 10.0f;
 
 // block size of pixels for 1 character
-const int block_w = 6;
-const int block_h = 12; // account for tall text
+const int block_w = 5;
+const int block_h = 10; // account for tall text
 
 const char *ramp = " .:-=+*10#";
 const int num_chars = 10;
