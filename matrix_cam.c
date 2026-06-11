@@ -139,11 +139,56 @@ char brightness_to_ascii(int brightness)
     return ramp[brightness * (num_chars - 1) / 255];
 }
 
+
+static int read_num_from_input(int *n)
+{
+    const int size = 50;
+    char input_buff[size];
+    if (fgets(input_buff, size, stdin) == NULL) {
+        fprintf(stderr, "Failed to read input\n");
+        return -1;
+    }
+
+    if (sscanf(input_buff, "%d", n) == 0) {
+        fprintf(stderr, "Failed to parse number from input\n");
+        return -1;
+    }
+
+    return 0;
+}
+
 int main()
 {
+    int phys_cam_n = 1, virt_cam_n = 10; // default
+
+    printf("Enter physical camera (for input) number: ");
+    if (read_num_from_input(&phys_cam_n) == -1) {
+        exit(EXIT_FAILURE);
+    }
+
+    printf("Enter virtual camera (for output) number: ");
+    if (read_num_from_input(&virt_cam_n) == -1) {
+        exit(EXIT_FAILURE);
+    }
+
     // ---- setup camera
-    int cam_fd = open("/dev/video1", O_RDWR);
-    int output_cam_fd = open("/dev/video10", O_WRONLY);
+    const int dev_name_size = 100;
+    char dev_name[dev_name_size];
+
+    snprintf(dev_name, dev_name_size, "/dev/video%d", phys_cam_n);
+    int cam_fd = open(dev_name, O_RDWR);
+    if (cam_fd == -1) {
+        perror("cam_fd");
+        exit(EXIT_FAILURE);
+    }
+
+    snprintf(dev_name, dev_name_size, "/dev/video%d", virt_cam_n);
+    printf("%s\n", dev_name);
+    int output_cam_fd = open(dev_name, O_WRONLY);
+    if (output_cam_fd == -1) {
+        perror("output_cam_fd");
+        exit(EXIT_FAILURE);
+    }
 
     init_font("./CourierPrime-Regular.ttf", font_size);
 
