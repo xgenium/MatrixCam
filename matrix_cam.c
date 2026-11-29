@@ -9,6 +9,10 @@
 #include <stdbool.h>
 #include <unistd.h>
 
+#ifdef BENCHMARK
+#include "framestats.h"
+#endif
+
 #include "matrix_cam.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
@@ -159,6 +163,19 @@ static int read_num_from_input(int *n)
 
 int main()
 {
+#ifdef BENCHMARK
+    FrameStats fs;
+    fs_init(&fs, 300);
+    size_t fs_res_line_len = 256;
+    char fs_res_line[fs_res_line_len];
+    double time_ms_now;
+    double last_fstats_compute_time_ms = 0;
+    double compute_interval_ms = 1 * 1000; // 1s
+
+    // setup time
+    double start_time_ms = fs_ns_to_ms(fs_now_ns());
+#endif
+
     int phys_cam_n = 1, virt_cam_n = 10; // default
 
     printf("Enter physical camera (for input) number: ");
@@ -254,6 +271,10 @@ int main()
     unsigned char *ascii_frame = (unsigned char*)malloc(ascii_frame_size);
     assert(ascii_frame != NULL);
 
+#ifdef BENCHMARK
+    printf("Setup time: %.2f\n", fs_ns_to_ms(fs_now_ns()) - start_time_ms);
+#endif
+
     // ---- main loop
     while (running) {
         struct v4l2_buffer buf = {0};
@@ -301,6 +322,24 @@ int main()
         if (write(output_cam_fd, video_buffer, video_buffer_size) == -1) {
             perror("write failed");
         }
+
+#ifdef BENCHMARK
+        time_ms_now = fs_ns_to_ms(fs_now_ns());
+        fs_tick(&fs);
+        if ((time_ms_now - last_fstats_compute_time_ms) > compute_interval_ms) {
+            FrameStatsResult r;
+            if (fs_compute(&fs, &r) == 0) {
+                if (fs_format_stats(fs_res_line, fs_res_line_len, &r)
+                                                >= fs_res_line_len) {
+                    printf("Increase fstat line size\n");
+                } else {
+                    printf("%s\n", fs_res_line);
+                }
+            }
+            last_fstats_compute_time_ms = time_ms_now;
+        }
+#endif
+
         if (ioctl(cam_fd, VIDIOC_QBUF, &buf) == -1) {
             perror("VIDIOC_QBUF");
             exit(EXIT_FAILURE);
@@ -308,6 +347,9 @@ int main()
     }
 
     cleanup(ascii_frame, video_buffer, buffers, reqbuf.count);
+#ifdef BENCHMARK
+    fs_destroy(&fs);
+#endif
 
     return 0;
 }
