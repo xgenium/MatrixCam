@@ -178,12 +178,12 @@ int main()
 
     int phys_cam_n = 1, virt_cam_n = 10; // default
 
-    printf("Enter physical camera (for input) number: ");
+    printf("Enter physical camera (for input) number (default %d): ", phys_cam_n);
     if (read_num_from_input(&phys_cam_n) == -1) {
         exit(EXIT_FAILURE);
     }
 
-    printf("Enter virtual camera (for output) number: ");
+    printf("Enter virtual camera (for output) number (default %d): ", virt_cam_n);
     if (read_num_from_input(&virt_cam_n) == -1) {
         exit(EXIT_FAILURE);
     }
